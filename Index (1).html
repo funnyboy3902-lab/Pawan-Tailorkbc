@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>KBC Quiz Earn</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="font-family:Arial;text-align:center;background:#111;color:white;">
+
+<h2>KBC Quiz & Earn</h2>
+
+<div id="loginBox">
+  <input type="email" id="email" placeholder="Email"><br><br>
+  <input type="password" id="password" placeholder="Password"><br><br>
+  <button onclick="register()">Register</button>
+  <button onclick="login()">Login</button>
+</div>
+
+<div id="app" style="display:none;">
+  <h3 id="welcome"></h3>
+  <h4>Coins: <span id="coins">0</span></h4>
+  <h4>Quiz Left Today: <span id="quizLeft">5</span></h4>
+
+  <button onclick="startQuiz()">Start Quiz</button>
+  <button onclick="withdraw()">Withdraw</button>
+  <button onclick="logout()">Logout</button>
+
+  <div id="quizBox"></div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+
+<script>
+var firebaseConfig = {
+  apiKey: "AIzaSyBf_uZ15yvWKF9XJD_ducoSzbqe5RrWM4M",
+  authDomain: "kbc-1-25bba.firebaseapp.com",
+  projectId: "kbc-1-25bba",
+  storageBucket: "kbc-1-25bba.firebasestorage.app",
+  messagingSenderId: "667432120684",
+  appId: "1:667432120684:web:91b777afa38ce1de694349"
+};
+
+firebase.initializeApp(firebaseConfig);
+var auth = firebase.auth();
+var db = firebase.firestore();
+var currentUser;
+
+function today(){
+  return new Date().toISOString().split('T')[0];
+}
+
+function register(){
+  auth.createUserWithEmailAndPassword(email.value,password.value)
+  .then(function(){ alert("Registered Successfully"); })
+  .catch(function(e){ alert(e.message); });
+}
+
+function login(){
+  auth.signInWithEmailAndPassword(email.value,password.value)
+  .then(function(cred){
+    currentUser = cred.user;
+    loadUser();
+  }).catch(function(e){ alert(e.message); });
+}
+
+function logout(){
+  auth.signOut();
+  location.reload();
+}
+
+function loadUser(){
+  loginBox.style.display="none";
+  app.style.display="block";
+  welcome.innerText="Welcome "+currentUser.email;
+
+  var ref = db.collection("users").doc(currentUser.uid);
+
+  ref.get().then(function(doc){
+    if(!doc.exists){
+      ref.set({
+        email: currentUser.email,
+        coins:0,
+        todayCount:0,
+        lastDate:today()
+      });
+      coins.innerText=0;
+      quizLeft.innerText=5;
+    } else {
+      var data = doc.data();
+
+      if(data.lastDate !== today()){
+        ref.update({todayCount:0,lastDate:today()});
+        data.todayCount=0;
+      }
+
+      coins.innerText=data.coins;
+      quizLeft.innerText=5 - data.todayCount;
+    }
+  });
+}
+
+function startQuiz(){
+  if(parseInt(quizLeft.innerText)<=0){
+    alert("Daily Limit Finished!");
+    return;
+  }
+
+  quizBox.innerHTML=
+    '<p>What is 20 + 5 ?</p>'+
+    '<button onclick="check(25)">25</button>'+
+    '<button onclick="check(30)">30</button>';
+}
+
+function check(ans){
+  if(ans==25){
+    addCoins(10);
+    alert("+10 Coins Added");
+  } else {
+    alert("Wrong Answer");
+  }
+  quizBox.innerHTML="";
+}
+
+function addCoins(amount){
+  var ref = db.collection("users").doc(currentUser.uid);
+
+  db.runTransaction(function(t){
+    return t.get(ref).then(function(doc){
+      var d = doc.data();
+
+      if(d.todayCount>=5){
+        alert("Limit Over");
+        return;
+      }
+
+      t.update(ref,{
+        coins: firebase.firestore.FieldValue.increment(amount),
+        todayCount:d.todayCount+1
+      });
+    });
+  }).then(function(){ loadUser(); });
+}
+
+function withdraw(){
+  if(parseInt(coins.innerText)<100){
+    alert("Minimum 100 Coins Required");
+    return;
+  }
+
+  db.collection("withdrawRequests").add({
+    uid:currentUser.uid,
+    email:currentUser.email,
+    coins:parseInt(coins.innerText),
+    status:"pending",
+    date:new Date()
+  }).then(function(){ alert("Withdraw Request Sent"); });
+}
+</script>
+
+</body>
+</html>
